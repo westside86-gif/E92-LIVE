@@ -1,0 +1,40 @@
+name: E92Live
+options:
+  bundleIdPrefix: de.e92
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  E92Live:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: E92Widget
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: E92 Live
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [bluetooth-central]
+        NSBluetoothAlwaysUsageDescription: Verbindung zum OBD-Adapter
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.e92.live
+  E92Widget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: E92 Widget
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.e92.live.widget
