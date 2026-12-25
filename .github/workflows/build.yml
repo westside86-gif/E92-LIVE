@@ -1,0 +1,18 @@
+name: IPA bauen
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: xcodebuild -project E92Live.xcodeproj -target E92Live -configuration Release -sdk iphoneos SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build
+      - run: |
+          mkdir Payload
+          cp -R build/Release-iphoneos/E92Live.app Payload/
+          zip -r E92Live.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: E92Live
+          path: E92Live.ipa
