@@ -7,6 +7,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     @Published var water: Int?
     @Published var count = 0
     @Published var lastReply = ""
+    @Published var log = ""
 
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
@@ -18,6 +19,12 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     private var watchdog: DispatchWorkItem?
     private var ready = false
     private var running = false
+
+    private func note(_ text: String) {
+        DispatchQueue.main.async {
+            self.log = (text + "\n" + self.log).prefix(1200).description
+        }
+    }
 
     func start() {
         guard !running else { return }
@@ -66,6 +73,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         peripheral = p
         p.delegate = self
         status = "Verbinde mit \(p.name ?? "Adapter")..."
+        note("Gefunden: \(p.name ?? "?")")
         central.connect(p)
     }
 
@@ -73,6 +81,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         writer = nil
         notifier = nil
         ready = false
+        note("Verbunden, suche Dienste")
         p.discoverServices(nil)
     }
 
@@ -93,13 +102,17 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard writer == nil else { return }
         let all = service.characteristics ?? []
+        for c in all {
+            note("Kanal \(c.uuid.uuidString.prefix(8)) \(c.properties.rawValue)")
+        }
+        guard writer == nil else { return }
         let n = all.first { $0.properties.contains(.notify) }
         let w = all.first { $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse) }
         guard let n, let w else { return }
         notifier = n
         writer = w
+        note("Nutze Kanal \(w.uuid.uuidString.prefix(8))")
         p.setNotifyValue(true, for: n)
     }
 
@@ -117,9 +130,11 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         let command = setup.first ?? "0105"
         let type: CBCharacteristicWriteType =
             writer.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+        note("Sende \(command)")
         p.writeValue(Data((command + "\r").utf8), for: writer, type: type)
         watchdog?.cancel()
         let item = DispatchWorkItem { [weak self] in
+            self?.note("Keine Antwort, neuer Versuch")
             self?.buffer = ""
             self?.sendNext()
         }
@@ -135,6 +150,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         buffer = ""
         watchdog?.cancel()
         lastReply = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        note("Antwort: \(lastReply)")
         if !setup.isEmpty {
             setup.removeFirst()
         } else {
@@ -146,7 +162,9 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     }
 
     private func parse(_ reply: String) {
-        let hex = reply.filte{!$0.isWhitespace}
+        let hex = reply.replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
         guard let range = hex.range(of: "4105"),
               let value = Int(hex[range.upperBound...].prefix(2), radix: 16) else { return }
         water = value - 40
