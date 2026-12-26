@@ -146,7 +146,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     }
 
     private func parse(_ reply: String) {
-        let hex = reply.replacingOccurrences(of: " ", with: "")
+        let hex = reply.filte{!$0.isWhitespace}
         guard let range = hex.range(of: "4105"),
               let value = Int(hex[range.upperBound...].prefix(2), radix: 16) else { return }
         water = value - 40
