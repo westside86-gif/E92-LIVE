@@ -1,6 +1,7 @@
 import ActivityKit
 import CoreBluetooth
 import Foundation
+import UIKit
 
 final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     @Published var status = "Bereit"
@@ -16,13 +17,24 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     private var activity: Activity<E92Attributes>?
     private var buffer = ""
     private var setup: [String] = []
+    private var report = ""
+    private var testing = false
+
+    private let basic = ["ATZ", "ATE0", "ATL0", "ATSP0"]
+    // Einmaliger Test nach dem Verbinden: es werden nur Werte gelesen
+    private let test = [
+        "0105", "0100", "0120", "0140", "012F", "015C", "0110", "015E",
+        "ATSP6", "ATH1", "ATAL", "ATCEA12", "ATSH6F1", "ATCRA612",
+        "ATFCSH6F1", "ATFCSD12300F02", "ATFCSM1", "ATST96",
+        "2C100458", "22F45C", "224402", "2C10044D", "0105"
+    ]
     private var watchdog: DispatchWorkItem?
     private var ready = false
     private var running = false
 
     private func note(_ text: String) {
         DispatchQueue.main.async {
-            self.log = (text + "\n" + self.log).prefix(1200).description
+            self.log = (text + "\n" + self.log).prefix(6000).description
         }
     }
 
@@ -117,7 +129,9 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         ready = true
         status = "Verbunden"
         buffer = ""
-        setup = ["ATZ", "ATE0", "ATL0", "ATSP0"]
+        report = "E92 Test 1\n"
+        testing = true
+        setup = basic + test + basic
         sendNext()
     }
 
@@ -132,6 +146,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         let item = DispatchWorkItem { [weak self] in
             self?.note("Keine Antwort, neuer Versuch")
             self?.buffer = ""
+            if let self, !self.setup.isEmpty { self.finish(command, "TIMEOUT") }
             self?.sendNext()
         }
         watchdog = item
@@ -147,14 +162,26 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         watchdog?.cancel()
         lastReply = reply.trimmingCharacters(in: .whitespacesAndNewlines)
         note("Antwort: \(lastReply)")
-        if !setup.isEmpty {
-            setup.removeFirst()
+        if let command = setup.first {
+            finish(command, lastReply)
         } else {
             parse(reply)
         }
         let item = DispatchWorkItem { [weak self] in self?.sendNext() }
         watchdog = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
+    }
+
+    private func finish(_ command: String, _ answer: String) {
+        setup.removeFirst()
+        guard testing else { return }
+        report += "\(command) -> \(answer.replacingOccurrences(of: "\r", with: " | "))\n"
+        status = "Test läuft, noch \(setup.count) Schritte"
+        if setup.isEmpty {
+            testing = false
+            UIPasteboard.general.string = report
+            status = "Test fertig, Ergebnis kopiert"
+        }
     }
 
     private func parse(_ reply: String) {
