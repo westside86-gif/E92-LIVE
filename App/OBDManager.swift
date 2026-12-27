@@ -103,16 +103,12 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         let all = service.characteristics ?? []
-        for c in all {
-            note("Kanal \(c.uuid.uuidString.prefix(8)) \(c.properties.rawValue)")
-        }
-        guard writer == nil else { return }
-        let n = all.first { $0.properties.contains(.notify) }
-        let w = all.first { $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse) }
-        guard let n, let w else { return }
+        guard writer == nil,
+              let n = all.first(where: { $0.uuid == CBUUID(string: "FFF1") }),
+              let w = all.first(where: { $0.uuid == CBUUID(string: "FFF2") }) else { return }
         notifier = n
         writer = w
-        note("Nutze Kanal \(w.uuid.uuidString.prefix(8))")
+        note("Nutze Kanal FFF1/FFF2")
         p.setNotifyValue(true, for: n)
     }
 
