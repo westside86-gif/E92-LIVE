@@ -10,6 +10,7 @@ struct E92LiveApp: App {
                 Text(obd.status).font(.headline)
                 Text(obd.water.map { "\($0) °C" } ?? "-- °C")
                     .font(.system(size: 64, weight: .bold))
+                Text(obd.fuel.map { "Tank: \($0) L" } ?? "Tank: -- L").font(.title2)
                 Text("Aktualisierungen: \(obd.count)")
                 Button("Start") { obd.start() }.buttonStyle(.borderedProminent)
                 Button("Stopp") { obd.stop() }

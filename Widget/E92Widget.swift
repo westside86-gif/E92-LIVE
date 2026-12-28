@@ -31,28 +31,35 @@ struct TileView: View {
     let state: E92Attributes.ContentState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 5) {
+            row("ÖL", value: state.oil, unit: "°", max: 140)
+            row("WASSER", value: state.water, unit: "°", max: 140)
+            row("BENZIN", value: state.fuel, unit: " L", max: 63)
+        }
+        .foregroundStyle(.white)
+        .padding(8)
+    }
+
+    private func row(_ title: String, value: Int?, unit: String, max: Double) -> some View {
+        VStack(spacing: 1) {
             HStack {
-                Text("WASSER").font(.caption.bold())
+                Text(title).font(.caption2.bold())
                 Spacer()
-                Text(state.water.map { "\($0)°" } ?? "--").font(.title2.bold())
+                Text(value.map { "\($0)\(unit)" } ?? "--").font(.footnote.bold())
             }
             HStack(spacing: 2) {
                 ForEach(0..<20, id: \.self) { i in
                     Rectangle()
-                        .fill(color(i))
-                        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.2, d: 1, tx: 2, ty: 0))
+                        .fill(color(i, value: value, max: max))
+                        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.3, d: 1, tx: 2, ty: 0))
                 }
             }
-            .frame(height: 16)
-            Text("#\(state.count)").font(.caption2).foregroundStyle(.gray)
+            .frame(height: 8)
         }
-        .foregroundStyle(.white)
-        .padding(10)
     }
 
-    private func color(_ i: Int) -> Color {
-        guard let water = state.water, Double(i) * 7.5 < Double(water) else {
+    private func color(_ i: Int, value: Int?, max: Double) -> Color {
+        guard let value, Double(i) * max / 20 < Double(value) else {
             return Color(white: 0.18)
         }
         if i < 7 { return Color(red: 0.31, green: 0.70, blue: 1.0) }

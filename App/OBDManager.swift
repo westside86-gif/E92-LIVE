@@ -6,6 +6,7 @@ import UIKit
 final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     @Published var status = "Bereit"
     @Published var water: Int?
+    @Published var fuel: Int?
     @Published var count = 0
     @Published var lastReply = ""
     @Published var log = ""
@@ -21,16 +22,14 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     private var testing = false
 
     private let basic = ["ATZ", "ATE0", "ATL0", "ATSP0"]
-    // Einmaliger Test nach dem Verbinden: es werden nur Werte gelesen
+    // Einmaliger Test nach dem Verbinden: Suche nach der Öltemperatur
     private let test = [
-        "0105", "0100", "0120", "0140", "012F", "015C", "0110", "015E",
+        "0105",
         "ATSP6", "ATH1", "ATAL", "ATCEA12", "ATSH6F1", "ATCRA612",
         "ATFCSH6F1", "ATFCSD12300F02", "ATFCSM1", "ATST96",
-        "2C100458", "22F45C", "224402", "2C10044D", "0105"
+        "224506", "224300", "2C01F30044020102", "22F300"
     ]
-    private var watchdog: DispatchWorkItem?
-    private var ready = false
-    private var running = false
+    private var askFuel = false
 
     private func note(_ text: String) {
         DispatchQueue.main.async {
@@ -129,7 +128,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         ready = true
         status = "Verbunden"
         buffer = ""
-        report = "E92 Test 1\n"
+        report = "E92 Test 2\n"
         testing = true
         setup = basic + test + basic
         sendNext()
@@ -137,7 +136,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
 
     private func sendNext() {
         guard running, let p = peripheral, p.state == .connected, let writer else { return }
-        let command = setup.first ?? "0105"
+        let command = setup.first ?? (askFuel ? "012F" : "0105")
         let type: CBCharacteristicWriteType =
             writer.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
         note("Sende \(command)")
@@ -188,11 +187,19 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         let hex = reply.replacingOccurrences(of: " ", with: "")
             .replacingOccurrences(of: "\r", with: "")
             .replacingOccurrences(of: "\n", with: "")
-        guard let range = hex.range(of: "4105"),
-              let value = Int(hex[range.upperBound...].prefix(2), radix: 16) else { return }
-        water = value - 40
+        // abwechselnd Wasser und Tank abfragen
+        askFuel.toggle()
+        if let range = hex.range(of: "4105"),
+           let value = Int(hex[range.upperBound...].prefix(2), radix: 16) {
+            water = value - 40
+        } else if let range = hex.range(of: "412F"),
+                  let value = Int(hex[range.upperBound...].prefix(2), radix: 16) {
+            fuel = Int((Double(value) * 63 / 255).rounded())   // 63-Liter-Tank
+        } else {
+            return
+        }
         count += 1
-        let state = E92Attributes.ContentState(water: water, count: count)
+        let state = E92Attributes.ContentState(water: water, count: count, fuel: fuel)
         let current = activity
         Task { await current?.update(ActivityContent(state: state, staleDate: nil)) }
     }
