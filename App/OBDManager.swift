@@ -30,6 +30,9 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         "224506", "224300", "2C01F30044020102", "22F300"
     ]
     private var askFuel = false
+    private var watchdog: DispatchWorkItem?
+    private var ready = false
+    private var running = false
 
     private func note(_ text: String) {
         DispatchQueue.main.async {
