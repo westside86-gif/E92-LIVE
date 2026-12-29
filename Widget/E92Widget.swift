@@ -49,7 +49,7 @@ struct TileView: View {
             HStack(spacing: 1.5) {
                 ForEach(0..<20, id: \.self) { i in
                     Rectangle()
-                        .fill(color(i, value: value, max: max))
+                        .fill(color(i, value: value, max: max, reversed: title == "TANK"))
                         .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.3, d: 1, tx: 2, ty: 0))
                 }
             }
@@ -61,12 +61,14 @@ struct TileView: View {
         }
     }
 
-    private func color(_ i: Int, value: Int?, max: Double) -> Color {
+    private func color(_ i: Int, value: Int?, max: Double, reversed: Bool) -> Color {
         guard let value, Double(i) * max / 20 < Double(value) else {
             return Color.white.opacity(0.25)
         }
-        if i < 7 { return Color(red: 0.31, green: 0.70, blue: 1.0) }
-        if i < 14 { return Color(red: 0.16, green: 0.31, blue: 0.82) }
+        // beim Tank andersherum: wenig Sprit = Rot
+        let step = reversed ? 19 - i : i
+        if step < 7 { return Color(red: 0.31, green: 0.70, blue: 1.0) }
+        if step < 14 { return Color(red: 0.16, green: 0.31, blue: 0.82) }
         return Color(red: 0.90, green: 0.15, blue: 0.16)
     }
 }
