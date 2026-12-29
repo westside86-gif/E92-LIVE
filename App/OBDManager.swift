@@ -27,7 +27,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         "0105",
         "ATSP6", "ATH1", "ATAL", "ATCEA12", "ATSH6F1", "ATCRA612",
         "ATFCSH6F1", "ATFCSD12300F02", "ATFCSM1", "ATST96",
-        "224506", "224300", "2C01F30044020102", "22F300"
+        "300E01", "300C01"
     ]
     private var askFuel = false
     private var watchdog: DispatchWorkItem?
@@ -60,6 +60,9 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     }
 
     private func startActivity() {
+        // alte Kacheln aus früheren Starts entfernen
+        let stale = Activity<E92Attributes>.activities
+        Task { for old in stale { await old.end(nil, dismissalPolicy: .immediate) } }
         do {
             activity = try Activity.request(
                 attributes: E92Attributes(),
@@ -131,7 +134,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         ready = true
         status = "Verbunden"
         buffer = ""
-        report = "E92 Test 2\n"
+        report = "E92 Test 3\n"
         testing = true
         setup = basic + test + basic
         sendNext()
