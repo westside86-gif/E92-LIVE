@@ -7,6 +7,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     @Published var status = "Bereit"
     @Published var water: Int?
     @Published var fuel: Int?
+    @Published var consumption: Double?   // Ø l/100 km seit Start, berechnet
     @Published var count = 0
     @Published var lastReply = ""
     @Published var log = ""
@@ -29,7 +30,15 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         "ATFCSH6F1", "ATFCSD12300F02", "ATFCSM1", "ATST96",
         "300E01", "300C01"
     ]
-    private var askFuel = false
+    // Wasser, Tank, Tempo, Luftmasse, Lambda
+    private let polls = ["0105", "010D", "0144", "0110", "012F"]
+    private var pollIndex = 0
+    private var speed = 0.0
+    private var lambda = 1.0
+    private var liters = 0.0
+    private var kilometers = 0.0
+    private var lastSample: Date?
+    private var lastUpdate = Date.distantPast
     private var watchdog: DispatchWorkItem?
     private var ready = false
     private var running = false
@@ -43,6 +52,10 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     func start() {
         guard !running else { return }
         running = true
+        liters = 0
+        kilometers = 0
+        lastSample = nil
+        consumption = nil
         startActivity()
         if let central { scan(central) } else { central = CBCentralManager(delegate: self, queue: nil) }
     }
@@ -142,7 +155,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
 
     private func sendNext() {
         guard running, let p = peripheral, p.state == .connected, let writer else { return }
-        let command = setup.first ?? (askFuel ? "012F" : "0105")
+        let command = setup.first ?? polls[pollIndex]
         let type: CBCharacteristicWriteType =
             writer.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
         note("Sende \(command)")
@@ -174,7 +187,8 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         }
         let item = DispatchWorkItem { [weak self] in self?.sendNext() }
         watchdog = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
+        // beim Test langsam, danach zügig
+        DispatchQueue.main.asyncAfter(deadline: .now() + (testing ? 1 : 0.15), execute: item)
     }
 
     private func finish(_ command: String, _ answer: String) {
@@ -193,20 +207,46 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         let hex = reply.replacingOccurrences(of: " ", with: "")
             .replacingOccurrences(of: "\r", with: "")
             .replacingOccurrences(of: "\n", with: "")
-        // abwechselnd Wasser und Tank abfragen
-        askFuel.toggle()
-        if let range = hex.range(of: "4105"),
-           let value = Int(hex[range.upperBound...].prefix(2), radix: 16) {
-            water = value - 40
-        } else if let range = hex.range(of: "412F"),
-                  let value = Int(hex[range.upperBound...].prefix(2), radix: 16) {
-            fuel = Int((Double(value) * 63 / 255).rounded())   // 63-Liter-Tank
+        pollIndex = (pollIndex + 1) % polls.count
+        if let a = bytes(hex, "4105", 1) {
+            water = a - 40
+        } else if let a = bytes(hex, "412F", 1) {
+            fuel = Int((Double(a) * 63 / 255).rounded())   // 63-Liter-Tank
+        } else if let a = bytes(hex, "410D", 1) {
+            speed = Double(a)
+        } else if let ab = bytes(hex, "4144", 2) {
+            let value = Double(ab) * 2 / 65536
+            if value > 0.5 { lambda = value }
+        } else if let ab = bytes(hex, "4110", 2) {
+            addSample(airGramsPerSecond: Double(ab) / 100)
         } else {
             return
         }
+        // Kachel höchstens einmal pro Sekunde erneuern
+        guard Date().timeIntervalSince(lastUpdate) >= 1 else { return }
+        lastUpdate = Date()
         count += 1
-        let state = E92Attributes.ContentState(water: water, count: count, fuel: fuel)
+        let state = E92Attributes.ContentState(water: water, count: count, fuel: fuel, consumption: consumption)
         let current = activity
         Task { await current?.update(ActivityContent(state: state, staleDate: nil)) }
+    }
+
+    private func bytes(_ hex: String, _ prefix: String, _ length: Int) -> Int? {
+        guard let range = hex.range(of: prefix) else { return nil }
+        let digits = hex[range.upperBound...].prefix(length * 2)
+        guard digits.count == length * 2 else { return nil }
+        return Int(digits, radix: 16)
+    }
+
+    // Verbrauch aus Luftmasse: Sprit = Luft / (14,7 * Lambda), Benzin ca. 745 g/l
+    private func addSample(airGramsPerSecond air: Double) {
+        let now = Date()
+        defer { lastSample = now }
+        guard let last = lastSample else { return }
+        let seconds = now.timeIntervalSince(last)
+        guard seconds < 10 else { return }
+        liters += air / (14.7 * lambda) / 745 * seconds
+        kilometers += speed * seconds / 3600
+        if kilometers >= 0.5 { consumption = liters / kilometers * 100 }
     }
 }

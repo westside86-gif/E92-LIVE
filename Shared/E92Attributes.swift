@@ -6,5 +6,6 @@ struct E92Attributes: ActivityAttributes {
         var count: Int
         var oil: Int? = nil
         var fuel: Int? = nil
+        var consumption: Double? = nil
     }
 }

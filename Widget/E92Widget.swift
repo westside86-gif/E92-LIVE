@@ -31,14 +31,17 @@ struct TileView: View {
     let state: E92Attributes.ContentState
 
     var body: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 4) {
             row("ÖL", value: state.oil, unit: "°", max: 140)
             row("H2O", value: state.water, unit: "°", max: 140)
             row("TANK", value: state.fuel, unit: "L", max: 63)
+            Text(state.consumption.map { String(format: "Ø %.1f l/100 km", $0) } ?? "Ø -- l/100 km")
+                .font(.caption2.bold())
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
     }
 
     // eine Zeile: Name, Balken, Wert - passt in die flache CarPlay-Kachel
@@ -53,7 +56,7 @@ struct TileView: View {
                         .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.3, d: 1, tx: 2, ty: 0))
                 }
             }
-            .frame(height: 13)
+            .frame(height: 11)
             Text(value.map { "\($0)\(unit)" } ?? "--").font(.footnote.bold())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
