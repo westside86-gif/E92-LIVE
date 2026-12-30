@@ -11,7 +11,7 @@ struct E92LiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: E92Attributes.self) { context in
             TileView(state: context.state)
-                .activityBackgroundTint(.black)
+                .activityBackgroundTint(Color(red: 14 / 255, green: 16 / 255, blue: 20 / 255))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) { TileView(state: context.state) }
@@ -27,51 +27,69 @@ struct E92LiveActivity: Widget {
     }
 }
 
+// Auto in der Mitte, die vier Werte in den Ecken
 struct TileView: View {
     let state: E92Attributes.ContentState
 
     var body: some View {
-        VStack(spacing: 4) {
-            row("ÖL", value: state.oil, unit: "°", max: 140)
-            row("H2O", value: state.water, unit: "°", max: 140)
-            row("TANK", value: state.fuel, unit: "L", max: 63)
-            Text(state.consumption.map { String(format: "Ø %.1f l/100 km", $0) } ?? "Ø -- l/100 km")
-                .font(.caption2.bold())
-                .frame(maxWidth: .infinity, alignment: .trailing)
+        ZStack {
+            if let car = UIImage(named: "car_small.jpg") {
+                Image(uiImage: car).resizable().scaledToFit()
+                    .padding(.horizontal, 36)
+            }
+            VStack(spacing: 0) {
+                HStack {
+                    cell("H2O", text: state.water.map { "\($0)°" }, value: state.water.map(Double.init), max: 140)
+                    Spacer()
+                    cell("ÖL", text: state.oil.map { "\($0)°" }, value: state.oil.map(Double.init), max: 140)
+                }
+                Spacer(minLength: 0)
+                HStack {
+                    cell("TANK", text: state.fuel.map { "\($0) L" }, value: state.fuel.map(Double.init),
+                         max: 63, reversed: true)
+                    Spacer()
+                    cell("Ø", text: state.consumption.map { String(format: "%.1f", $0) },
+                         value: state.consumption, max: 20)
+                }
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
+        .frame(maxHeight: 110)
+        .background(Color(red: 14 / 255, green: 16 / 255, blue: 20 / 255))
     }
 
-    // eine Zeile: Name, Balken, Wert - passt in die flache CarPlay-Kachel
-    private func row(_ title: String, value: Int?, unit: String, max: Double) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(.caption2.bold())
-                .frame(width: 34, alignment: .leading)
-            HStack(spacing: 1.5) {
-                ForEach(0..<20, id: \.self) { i in
+    private func cell(_ title: String, text: String?, value: Double?, max: Double,
+                      reversed: Bool = false) -> some View {
+        VStack(spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.system(size: 10, weight: .bold))
+                Spacer(minLength: 2)
+                Text(text ?? "--").font(.system(size: 16, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            HStack(spacing: 1) {
+                ForEach(0..<12, id: \.self) { i in
                     Rectangle()
-                        .fill(color(i, value: value, max: max, reversed: title == "TANK"))
+                        .fill(color(i, value: value, max: max, reversed: reversed))
                         .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.3, d: 1, tx: 2, ty: 0))
                 }
             }
-            .frame(height: 11)
-            Text(value.map { "\($0)\(unit)" } ?? "--").font(.footnote.bold())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: 38, alignment: .trailing)
+            .frame(height: 7)
         }
+        .frame(width: 76)
     }
 
-    private func color(_ i: Int, value: Int?, max: Double, reversed: Bool) -> Color {
-        guard let value, Double(i) * max / 20 < Double(value) else {
+    private func color(_ i: Int, value: Double?, max: Double, reversed: Bool) -> Color {
+        guard let value, Double(i) * max / 12 < value else {
             return Color.white.opacity(0.25)
         }
         // beim Tank andersherum: wenig Sprit = Rot
-        let step = reversed ? 19 - i : i
-        if step < 7 { return Color(red: 0.31, green: 0.70, blue: 1.0) }
-        if step < 14 { return Color(red: 0.16, green: 0.31, blue: 0.82) }
+        let step = reversed ? 11 - i : i
+        if step < 4 { return Color(red: 0.31, green: 0.70, blue: 1.0) }
+        if step < 8 { return Color(red: 0.16, green: 0.31, blue: 0.82) }
         return Color(red: 0.90, green: 0.15, blue: 0.16)
     }
 }
