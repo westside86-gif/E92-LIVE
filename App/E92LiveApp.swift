@@ -13,8 +13,7 @@ struct E92LiveApp: App {
                         .scaleEffect(geo.size.width / 780, anchor: .topLeading)
                 }
                 .aspectRatio(780 / 660, contentMode: .fit)
-                Button("Start") { obd.start() }.buttonStyle(.borderedProminent)
-                Button("Stopp") { obd.stop() }
+                StartButton(running: obd.running) { obd.running ? obd.stop() : obd.start() }
                 ScrollView {
                     Text(obd.log).font(.caption2.monospaced()).foregroundStyle(.secondary)
                 }
@@ -23,6 +22,34 @@ struct E92LiveApp: App {
             .background(Dashboard.background.ignoresSafeArea())
             .preferredColorScheme(.dark)
         }
+    }
+}
+
+// Runder Start-Stopp-Knopf mit Metallring; leuchtet rot, solange die Messung läuft
+struct StartButton: View {
+    let running: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(LinearGradient(colors: [Color(white: 0.85), Color(white: 0.25), Color(white: 0.6)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                Circle().fill(Color.black).padding(6)
+                Circle().stroke(running ? Color(red: 0.90, green: 0.15, blue: 0.16)
+                                        : Color(red: 0.31, green: 0.70, blue: 1.0), lineWidth: 3)
+                    .padding(10)
+                VStack(spacing: 2) {
+                    Text("START").font(.system(size: 17, weight: .heavy))
+                    Text("STOP").font(.system(size: 17, weight: .heavy))
+                    Text("ENGINE").font(.system(size: 9, weight: .semibold)).tracking(2)
+                }
+                .foregroundStyle(.white)
+            }
+            .frame(width: 112, height: 112)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(running ? "Stopp" : "Start")
     }
 }
 

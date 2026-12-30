@@ -41,7 +41,7 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     private var lastUpdate = Date.distantPast
     private var watchdog: DispatchWorkItem?
     private var ready = false
-    private var running = false
+    @Published private(set) var running = false
 
     private func note(_ text: String) {
         DispatchQueue.main.async {
