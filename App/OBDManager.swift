@@ -1,11 +1,11 @@
 import ActivityKit
 import CoreBluetooth
 import Foundation
-import UIKit
 
 final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     @Published var status = "Bereit"
     @Published var water: Int?
+    @Published var oil: Int?
     @Published var fuel: Int?
     @Published var consumption: Double?   // Ø l/100 km seit Start, berechnet
     @Published var count = 0
@@ -19,16 +19,16 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     private var activity: Activity<E92Attributes>?
     private var buffer = ""
     private var setup: [String] = []
-    private var report = ""
-    private var testing = false
+    private var lastOil = Date.distantPast
 
     private let basic = ["ATZ", "ATE0", "ATL0", "ATSP0"]
-    // Einmaliger Test nach dem Verbinden: Suche nach der Öltemperatur
-    private let test = [
-        "0105",
+    // Öltemperatur gibt es nicht über Standard-OBD: kurz auf BMW-Diagnose umschalten,
+    // die Motorsteuerung fragen (300E01) und danach wieder zurückstellen
+    private let oilRead = [
         "ATSP6", "ATH1", "ATAL", "ATCEA12", "ATSH6F1", "ATCRA612",
         "ATFCSH6F1", "ATFCSD12300F02", "ATFCSM1", "ATST96",
-        "300E01", "300C01"
+        "300E01",
+        "ATZ", "ATE0", "ATL0", "ATSP6"
     ]
     // Wasser, Tank, Tempo, Luftmasse, Lambda
     private let polls = ["0105", "010D", "0144", "0110", "012F"]
@@ -147,14 +147,18 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         ready = true
         status = "Verbunden"
         buffer = ""
-        report = "E92 Test 3\n"
-        testing = true
-        setup = basic + test + basic
+        setup = basic
+        lastOil = Date().addingTimeInterval(-15)   // erste Ölabfrage nach ca. 5 Sekunden
         sendNext()
     }
 
     private func sendNext() {
         guard running, let p = peripheral, p.state == .connected, let writer else { return }
+        // alle 20 Sekunden die Öltemperatur holen
+        if setup.isEmpty, pollIndex == 0, Date().timeIntervalSince(lastOil) >= 20 {
+            lastOil = Date()
+            setup = oilRead
+        }
         let command = setup.first ?? polls[pollIndex]
         let type: CBCharacteristicWriteType =
             writer.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
@@ -187,20 +191,19 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         }
         let item = DispatchWorkItem { [weak self] in self?.sendNext() }
         watchdog = item
-        // beim Test langsam, danach zügig
-        DispatchQueue.main.asyncAfter(deadline: .now() + (testing ? 1 : 0.15), execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: item)
     }
 
     private func finish(_ command: String, _ answer: String) {
         setup.removeFirst()
-        guard testing else { return }
-        report += "\(command) -> \(answer.replacingOccurrences(of: "\r", with: " | "))\n"
-        status = "Test läuft, noch \(setup.count) Schritte"
-        if setup.isEmpty {
-            testing = false
-            UIPasteboard.general.string = report
-            status = "Test fertig, Ergebnis kopiert"
-        }
+        guard command == "300E01" else { return }
+        // Antwort: ... 70 0E 01 hh ll ... -> Öltemperatur = (hh ll) * 0,1 °C
+        let hex = answer.replacingOccurrences(of: " ", with: "")
+        guard let raw = bytes(hex, "700E01", 2) else { return }
+        let celsius = Int((Double(raw) / 10).rounded())
+        guard celsius < 180 else { return }
+        oil = celsius
+        updateTile()
     }
 
     private func parse(_ reply: String) {
@@ -222,11 +225,15 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         } else {
             return
         }
+        updateTile()
+    }
+
+    private func updateTile() {
         // Kachel höchstens einmal pro Sekunde erneuern
         guard Date().timeIntervalSince(lastUpdate) >= 1 else { return }
         lastUpdate = Date()
         count += 1
-        let state = E92Attributes.ContentState(water: water, count: count, fuel: fuel, consumption: consumption)
+        let state = E92Attributes.ContentState(water: water, count: count, oil: oil, fuel: fuel, consumption: consumption)
         let current = activity
         Task { await current?.update(ActivityContent(state: state, staleDate: nil)) }
     }

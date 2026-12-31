@@ -74,7 +74,8 @@ struct Dashboard: View {
 
             box(x: 12, y: 14, BarBox(title: "WASSER", text: obd.water.map { "\($0) °C" } ?? "--",
                                      value: obd.water.map(Double.init), max: 140))
-            box(x: 392, y: 14, BarBox(title: "ÖL", text: "--", value: nil, max: 140))
+            box(x: 392, y: 14, BarBox(title: "ÖL", text: obd.oil.map { "\($0) °C" } ?? "--",
+                                      value: obd.oil.map(Double.init), max: 140))
             box(x: 12, y: 534, BarBox(title: "Ø l/100 km",
                                       text: obd.consumption.map { String(format: "%.1f", $0) } ?? "--",
                                       value: obd.consumption, max: 20))
