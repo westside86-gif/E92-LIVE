@@ -59,7 +59,9 @@ struct TileView: View {
                       reversed: Bool = false) -> some View {
         HStack(spacing: 4) {
             Text(title).font(.system(size: 10, weight: .bold))
-                .frame(width: 28, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 34, alignment: .leading)
             HStack(spacing: 1) {
                 ForEach(0..<12, id: \.self) { i in
                     Rectangle()
