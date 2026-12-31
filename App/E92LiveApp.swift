@@ -14,9 +14,17 @@ struct E92LiveApp: App {
                 }
                 .aspectRatio(780 / 660, contentMode: .fit)
                 StartButton(running: obd.running) { obd.running ? obd.stop() : obd.start() }
-                ScrollView {
-                    Text(obd.log).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                // Protokoll nur bei Bedarf (für die Fehlersuche)
+                DisclosureGroup("Protokoll") {
+                    ScrollView {
+                        Text(obd.log).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                    }
+                    .frame(maxHeight: 150)
                 }
+                .font(.footnote)
+                .tint(.secondary)
+                .padding(.horizontal, 12)
             }
             .padding(8)
             .background(Dashboard.background.ignoresSafeArea())
