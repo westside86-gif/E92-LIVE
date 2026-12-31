@@ -13,17 +13,5 @@ workflows:
         mkdir Payload
         cp -R build/Release-iphoneos/E92Live.app Payload/
         zip -r E92Live.ipa Payload
-      - cd Ambi && xcodegen generate
-      - cd Ambi && xcodebuild -project BMWAmbi.xcodeproj -target BMWAmbi -configuration Release -sdk iphoneos SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build
-      - |
-        cd Ambi
-        APP=build/Release-iphoneos/BMWAmbi.app
-        # Ad-hoc signieren, damit Sideloadly die gemeinsame App-Gruppe sieht
-        codesign -f -s - --entitlements Widget/Widget.entitlements $APP/PlugIns/AmbiWidget.appex
-        codesign -f -s - --entitlements App/App.entitlements $APP
-        mkdir Payload
-        cp -R $APP Payload/
-        zip -r BMWAmbi.ipa Payload
     artifacts:
       - E92Live.ipa
-      - Ambi/BMWAmbi.ipa
