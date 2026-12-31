@@ -14,6 +14,7 @@ struct E92LiveApp: App {
                 }
                 .aspectRatio(780 / 660, contentMode: .fit)
                 StartButton(running: obd.running) { obd.running ? obd.stop() : obd.start() }
+                AmbientSetupButton()
                 Spacer(minLength: 0)
                 // Protokoll nur bei Bedarf (für die Fehlersuche)
                 DisclosureGroup("Protokoll") {
