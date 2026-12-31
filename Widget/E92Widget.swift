@@ -4,7 +4,8 @@ import WidgetKit
 
 @main
 struct E92WidgetBundle: WidgetBundle {
-    var body: some Widget { E92LiveActivity() }
+    var body: some Widget { E92LiveActivity()
+        AmbientWidget() }
 }
 
 struct E92LiveActivity: Widget {

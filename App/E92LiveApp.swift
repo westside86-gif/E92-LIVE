@@ -14,6 +14,7 @@ struct E92LiveApp: App {
                 }
                 .aspectRatio(780 / 660, contentMode: .fit)
                 StartButton(running: obd.running) { obd.running ? obd.stop() : obd.start() }
+                AmbientRow()
                 Spacer(minLength: 0)
                 // Protokoll nur bei Bedarf (für die Fehlersuche)
                 DisclosureGroup("Protokoll") {
@@ -29,6 +30,38 @@ struct E92LiveApp: App {
             .padding(8)
             .background(Dashboard.background.ignoresSafeArea())
             .preferredColorScheme(.dark)
+        }
+    }
+}
+
+// Farbknöpfe für die Ambientebeleuchtung
+struct AmbientRow: View {
+    @State private var message = "Ambiente (LED LAMP vorher schließen)"
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                ForEach(AmbientColor.all) { item in
+                    Button { send(item.id) } label: {
+                        Circle().fill(item.color).frame(width: 38, height: 38)
+                            .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 2))
+                    }
+                }
+                Button { send(AmbientColor.off) } label: {
+                    Text("AUS").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 2))
+                }
+            }
+            Text(message).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private func send(_ color: Int) {
+        message = "Sende..."
+        Task { @MainActor in
+            let ok = await LightController.shared.send(color)
+            message = ok ? "Gesendet" : "Beleuchtung nicht gefunden"
         }
     }
 }
