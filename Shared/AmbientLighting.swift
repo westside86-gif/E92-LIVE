@@ -38,26 +38,3 @@ struct AmbientSettings: Codable, Equatable, Sendable {
         }
     }
 }
-
-// Future hardware boundary. Implement only after confirming the actual LED
-// controller, GATT service, characteristic, write type and packet protocol.
-// A successful return must mean the implementation actually sent the settings;
-// do not equate GATT acceptance with verified physical illumination.
-protocol AmbientHardwareTransport: Sendable {
-    func send(_ desired: AmbientSettings) async throws
-}
-
-enum AmbientHardwareError: Error, LocalizedError {
-    case controllerNotIdentified
-
-    var errorDescription: String? {
-        "LED-Steuergerät noch nicht identifiziert. Keine Bluetooth-Befehle gesendet."
-    }
-}
-
-// Deliberately fail closed: no scan, no connection, no write, no fake success.
-struct UnconfiguredAmbientTransport: AmbientHardwareTransport {
-    func send(_ desired: AmbientSettings) async throws {
-        throw AmbientHardwareError.controllerNotIdentified
-    }
-}
