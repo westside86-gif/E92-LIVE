@@ -27,30 +27,25 @@ struct E92LiveActivity: Widget {
     }
 }
 
-// Auto in der Mitte, die vier Werte in den Ecken
+// Oben und unten je eine Zeile Werte, dazwischen das Auto - nichts überlappt
 struct TileView: View {
     let state: E92Attributes.ContentState
 
     var body: some View {
-        ZStack {
+        VStack(spacing: 3) {
+            HStack(spacing: 12) {
+                cell("H2O", text: state.water.map { "\($0)°" }, value: state.water.map(Double.init), max: 140)
+                cell("ÖL", text: state.oil.map { "\($0)°" }, value: state.oil.map(Double.init), max: 140)
+            }
             if let car = UIImage(named: "car_small.jpg") {
                 Image(uiImage: car).resizable().scaledToFit()
-                    .padding(.horizontal, 36)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            VStack(spacing: 0) {
-                HStack {
-                    cell("H2O", text: state.water.map { "\($0)°" }, value: state.water.map(Double.init), max: 140)
-                    Spacer()
-                    cell("ÖL", text: state.oil.map { "\($0)°" }, value: state.oil.map(Double.init), max: 140)
-                }
-                Spacer(minLength: 0)
-                HStack {
-                    cell("TANK", text: state.fuel.map { "\($0) L" }, value: state.fuel.map(Double.init),
-                         max: 63, reversed: true)
-                    Spacer()
-                    cell("Ø", text: state.consumption.map { String(format: "%.1f", $0) },
-                         value: state.consumption, max: 20)
-                }
+            HStack(spacing: 12) {
+                cell("TANK", text: state.fuel.map { "\($0)L" }, value: state.fuel.map(Double.init),
+                     max: 63, reversed: true)
+                cell("Ø", text: state.consumption.map { String(format: "%.1f", $0) },
+                     value: state.consumption, max: 20)
             }
         }
         .foregroundStyle(.white)
@@ -62,14 +57,9 @@ struct TileView: View {
 
     private func cell(_ title: String, text: String?, value: Double?, max: Double,
                       reversed: Bool = false) -> some View {
-        VStack(spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.system(size: 10, weight: .bold))
-                Spacer(minLength: 2)
-                Text(text ?? "--").font(.system(size: 16, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 10, weight: .bold))
+                .frame(width: 28, alignment: .leading)
             HStack(spacing: 1) {
                 ForEach(0..<12, id: \.self) { i in
                     Rectangle()
@@ -77,9 +67,12 @@ struct TileView: View {
                         .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.3, d: 1, tx: 2, ty: 0))
                 }
             }
-            .frame(height: 7)
+            .frame(height: 8)
+            Text(text ?? "--").font(.system(size: 13, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 30, alignment: .trailing)
         }
-        .frame(width: 76)
     }
 
     private func color(_ i: Int, value: Double?, max: Double, reversed: Bool) -> Color {
