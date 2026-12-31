@@ -1,6 +1,7 @@
 import AppIntents
 import CoreBluetooth
 import SwiftUI
+import WidgetKit
 
 // Ambientebeleuchtung (LED-LAMP-Steuergerät LEDCAR-01, Dienst FFE0, Kanal FFE1)
 struct AmbientColor: Identifiable {
@@ -17,6 +18,60 @@ struct AmbientColor: Identifiable {
         AmbientColor(id: 5, r: 150, g: 0, b: 255)     // Lila
     ]
     static let off = 6
+}
+
+// Zuletzt gesendete Farbe, für App und Widget gemeinsam (über eine App-Gruppe)
+enum AmbientStore {
+    // Sideloadly benennt die Gruppe um, deshalb den echten Namen aus dem Profil lesen
+    static var group: String {
+        let fallback = "group.de.andre.bmwambi"
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8)),
+              let plist = try? PropertyListSerialization.propertyList(
+                  from: data.subdata(in: start.lowerBound ..< end.upperBound), format: nil) as? [String: Any],
+              let rights = plist["Entitlements"] as? [String: Any],
+              let groups = rights["com.apple.security.application-groups"] as? [String]
+        else { return fallback }
+        return groups.first { $0.contains("bmwambi") } ?? fallback
+    }
+
+    static var defaults: UserDefaults { UserDefaults(suiteName: group) ?? .standard }
+    static var color: Int? {
+        get { defaults.object(forKey: "color") as? Int }
+        set { defaults.set(newValue, forKey: "color") }
+    }
+}
+
+// Leuchtender Strich in der gewählten Farbe
+struct GlowLine: View {
+    let selected: Int?
+
+    var body: some View {
+        let chosen = AmbientColor.all.first { $0.id == selected }
+        let colors: [Color] = chosen.map { [$0.color, $0.color] }
+            ?? (selected == AmbientColor.off ? [Color(white: 0.25), Color(white: 0.25)]
+                                             : AmbientColor.all.map(\.color))
+        let glow = chosen?.color ?? .clear
+        Capsule()
+            .fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+            .frame(height: 6)
+            .shadow(color: glow, radius: 4)
+            .shadow(color: glow, radius: 10)
+            .padding(.horizontal, 4)
+    }
+}
+
+struct Slant: Shape {
+    func path(in r: CGRect) -> Path {
+        let lean = min(r.height * 0.3, 10)
+        var p = Path()
+        p.addLines([CGPoint(x: r.minX + lean, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                    CGPoint(x: r.maxX - lean, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)])
+        p.closeSubpath()
+        return p
+    }
 }
 
 // Läuft im Prozess der App, auch wenn der Knopf im Widget gedrückt wird
@@ -38,7 +93,7 @@ struct AmbientIntent: LiveActivityIntent {
 final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     static let shared = LightController()
 
-    private let queue = DispatchQueue(label: "de.e92.ambient")
+    private let queue = DispatchQueue(label: "de.andre.bmwambi.light")
     private let service = CBUUID(string: "FFE0")
     private let channel = CBUUID(string: "FFE1")
     private let key = "ambientDevice"
@@ -47,6 +102,7 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     private var frames: [[UInt8]] = []
     private var done: ((Bool) -> Void)?
     private var attempt = 0
+    private var selected = 0
 
     func send(_ color: Int) async -> Bool {
         await withCheckedContinuation { continuation in
@@ -72,6 +128,7 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     private func begin(_ color: Int, completion: @escaping (Bool) -> Void) {
         guard done == nil else { return completion(false) }
         frames = commands(color)
+        selected = color
         done = completion
         attempt += 1
         let current = attempt
@@ -155,6 +212,8 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
         queue.asyncAfter(deadline: .now() + 0.12 * Double(list.count) + 0.3) { [weak self] in
             guard let self, self.attempt == current, self.done != nil else { return }
             UserDefaults.standard.set(p.identifier.uuidString, forKey: self.key)
+            AmbientStore.color = self.selected
+            WidgetCenter.shared.reloadAllTimelines()
             self.finish(true)
         }
     }

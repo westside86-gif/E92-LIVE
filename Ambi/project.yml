@@ -1,0 +1,49 @@
+name: BMWAmbi
+options:
+  bundleIdPrefix: de.andre
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  BMWAmbi:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: AmbiWidget
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: BMW Ambi
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [bluetooth-central]
+        NSBluetoothAlwaysUsageDescription: Verbindung zur Ambientebeleuchtung
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.de.andre.bmwambi]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.andre.bmwambi
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  AmbiWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: BMW Ambi Widget
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.de.andre.bmwambi]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.andre.bmwambi.widget

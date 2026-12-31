@@ -21,7 +21,7 @@ targets:
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
         UIBackgroundModes: [bluetooth-central]
-        NSBluetoothAlwaysUsageDescription: Verbindung zum OBD-Adapter und zur Ambientebeleuchtung
+        NSBluetoothAlwaysUsageDescription: Verbindung zum OBD-Adapter
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.e92.live
