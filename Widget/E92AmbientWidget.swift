@@ -1,215 +1,167 @@
 import AppIntents
-import Foundation
 import SwiftUI
+import UIKit
 import WidgetKit
-
-private let ambientWidgetKind = "de.e92.live.widget.ambient"
-
-// Only the widget extension uses this store. No new App Group or signing
-// entitlement is required for the local demo. The host app must NOT use this
-// store as a cross-process communication channel for future hardware control.
-private enum AmbientDemoStore {
-    static let key = "e92.ambient.demo.settings.v1"
-
-    static func read() -> AmbientSettings {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              var settings = try? JSONDecoder().decode(AmbientSettings.self, from: data) else {
-            return AmbientSettings()
-        }
-        settings.brightness = max(10, min(100, settings.brightness))
-        return settings
-    }
-
-    static func write(_ settings: AmbientSettings) throws {
-        UserDefaults.standard.set(try JSONEncoder().encode(settings), forKey: key)
-    }
-}
-
-private actor AmbientDemoController {
-    static let shared = AmbientDemoController()
-
-    func perform(_ command: AmbientCommand) throws {
-        var settings = AmbientDemoStore.read()
-        settings.apply(command)
-        try AmbientDemoStore.write(settings)
-    }
-}
-
-enum E92AmbientAction: String, AppEnum {
-    case power, blue, red, purple, green, amber, white, dim, brighten
-
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Ambiente-Aktion"
-    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .power: "Ein/Aus", .blue: "Blau", .red: "Rot", .purple: "Violett",
-        .green: "Grün", .amber: "Orange", .white: "Weiß",
-        .dim: "Dunkler", .brighten: "Heller"
-    ]
-
-    var command: AmbientCommand {
-        switch self {
-        case .power: return .togglePower
-        case .blue: return .select(.blue)
-        case .red: return .select(.red)
-        case .purple: return .select(.purple)
-        case .green: return .select(.green)
-        case .amber: return .select(.amber)
-        case .white: return .select(.white)
-        case .dim: return .adjustBrightness(-10)
-        case .brighten: return .adjustBrightness(10)
-        }
-    }
-}
-
-struct E92AmbientIntent: AppIntent {
-    static var title: LocalizedStringResource = "Ambiente-Vorschau ändern"
-    static var description = IntentDescription("Ändert die lokale Vorschau. Sendet keine Bluetooth-Befehle.")
-    static var openAppWhenRun: Bool = false
-
-    @Parameter(title: "Aktion") var action: E92AmbientAction
-
-    init() {}
-    init(action: E92AmbientAction) { self.action = action }
-
-    func perform() async throws -> some IntentResult {
-        try await AmbientDemoController.shared.perform(action.command)
-        WidgetCenter.shared.reloadTimelines(ofKind: ambientWidgetKind)
-        return .result()
-    }
-}
 
 private struct AmbientEntry: TimelineEntry {
     let date: Date
-    let settings: AmbientSettings
+    let snapshot: AmbientSnapshot
+    let sharedAvailable: Bool
 }
-
 private struct AmbientProvider: TimelineProvider {
+    private func example() -> AmbientSnapshot {
+        var state = AmbientSnapshot()
+        state.desired = AmbientSettings(isOn: true)
+        state.delivery = .ready; state.widgetEnabled = true; state.paired = true
+        return state
+    }
     func placeholder(in context: Context) -> AmbientEntry {
-        AmbientEntry(date: .now, settings: AmbientSettings(isOn: true))
+        AmbientEntry(date: .now, snapshot: example(), sharedAvailable: true)
     }
-
     func getSnapshot(in context: Context, completion: @escaping (AmbientEntry) -> Void) {
-        completion(AmbientEntry(date: .now, settings: context.isPreview
-                               ? AmbientSettings(isOn: true) : AmbientDemoStore.read()))
+        completion(AmbientEntry(date: .now, snapshot: context.isPreview ? example() : AmbientStore.load(),
+                                sharedAvailable: context.isPreview || AmbientStore.sharedAvailable))
     }
-
     func getTimeline(in context: Context, completion: @escaping (Timeline<AmbientEntry>) -> Void) {
-        completion(Timeline(entries: [AmbientEntry(date: .now, settings: AmbientDemoStore.read())], policy: .never))
+        let snapshot = AmbientStore.load()
+        let now = Date()
+        let entry = AmbientEntry(date: now, snapshot: snapshot, sharedAvailable: AmbientStore.sharedAvailable)
+        // Clear a stale sending message on the next timeline opportunity.
+        let next = snapshot.delivery == .sending ? TimelineReloadPolicy.after(now.addingTimeInterval(30)) : .never
+        completion(Timeline(entries: [entry], policy: next))
     }
 }
 
 struct E92AmbientWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: ambientWidgetKind, provider: AmbientProvider()) { entry in
-            AmbientTile(settings: entry.settings)
-                .containerBackground(.fill.tertiary, for: .widget)
+        StaticConfiguration(kind: AmbientStore.widgetKind, provider: AmbientProvider()) { entry in
+            AmbientTile(entry: entry)
+                .containerBackground(for: .widget) { Color(red: 14.0/255, green: 16.0/255, blue: 20.0/255) }
         }
         .configurationDisplayName("E92 Ambiente")
-        .description("Farben und Helligkeit als Vorschau. Noch ohne LED-Verbindung.")
+        .description("Farbbalken im E92-Look. LED-Steuerung nach App-Test und Freigabe.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
     }
 }
 
 private struct AmbientTile: View {
-    let settings: AmbientSettings
+    let entry: AmbientEntry
+    private var state: AmbientSnapshot { entry.snapshot }
+    private var enabled: Bool { entry.sharedAvailable && state.widgetEnabled && state.paired }
     private let colors: [(AmbientPreset, E92AmbientAction)] = [
         (.blue, .blue), (.red, .red), (.purple, .purple),
         (.green, .green), (.amber, .amber), (.white, .white)
     ]
-
-    private var accent: Color { tint(settings.preset) }
+    private var accent: Color { tint(state.desired.preset) }
+    private var status: String {
+        if !entry.sharedAvailable { return "APP-GRUPPE FEHLT" }
+        if !enabled { return "APP-TEST NÖTIG" }
+        return state.statusLabel
+    }
 
     var body: some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 5) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("AMBIENTE").font(.system(size: 12, weight: .bold))
-                    Text("VORSCHAU · \(settings.isOn ? "AN" : "AUS")")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.65)
-                }
+        VStack(spacing: 2) {
+            HStack(spacing: 4) {
+                Text("AMBIENTE").font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
                 Button(intent: E92AmbientIntent(action: .power)) {
                     Image(systemName: "power")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(settings.isOn ? accent : Color.secondary)
-                        .frame(width: 30, height: 30)
-                        .background(Color.primary.opacity(0.09), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(settings.isOn ? "Vorschau ausschalten" : "Vorschau einschalten")
+                        .font(.system(size: 15, weight: .heavy))
+                        .foregroundStyle(state.desired.isOn ? accent : .white.opacity(0.55))
+                        .frame(width: 29, height: 23)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(!enabled)
+                    .accessibilityLabel(state.desired.isOn ? "Soll ausschalten" : "Soll einschalten")
             }
 
-            Capsule()
-                .fill(settings.isOn ? accent.opacity(Double(settings.brightness) / 100) : Color.secondary.opacity(0.25))
-                .frame(height: 4)
-                .accessibilityHidden(true)
+            // Reuse the exact image from the existing E92 vehicle Live Activity.
+            if let car = UIImage(named: "car_small.jpg") {
+                Image(uiImage: car).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 26)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "car.side.fill").resizable().scaledToFit()
+                    .frame(height: 24).foregroundStyle(.white.opacity(0.65))
+                    .accessibilityHidden(true)
+            }
+            HStack(spacing: 1) {
+                ForEach(0..<12, id: \.self) { index in
+                    SlantedSegment()
+                        .fill(state.desired.isOn && index < (state.desired.brightness * 12 + 99) / 100
+                              ? accent : Color.white.opacity(0.14))
+                }
+            }.frame(height: 4).accessibilityHidden(true)
 
+            // Three easily targetable groups per row; the entire group is a button.
             ForEach(0..<2, id: \.self) { row in
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     ForEach(0..<3, id: \.self) { column in
                         let item = colors[row * 3 + column]
-                        colorButton(item.0, action: item.1)
+                        colorBar(item.0, action: item.1)
                     }
                 }
             }
 
             HStack(spacing: 4) {
-                brightnessButton("minus", action: .dim, label: "Vorschau dunkler")
+                brightnessButton("minus", action: .dim, label: "Dunkler")
                 Spacer(minLength: 0)
-                Text("\(settings.brightness)%")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .contentTransition(.numericText())
-                    .accessibilityLabel("Vorschauhelligkeit \(settings.brightness) Prozent")
+                Text("\(state.desired.brightness)%")
+                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .accessibilityLabel("Sollhelligkeit \(state.desired.brightness) Prozent")
                 Spacer(minLength: 0)
-                brightnessButton("plus", action: .brighten, label: "Vorschau heller")
+                brightnessButton("plus", action: .brighten, label: "Heller")
             }
+            Text(status).font(.system(size: 8, weight: .bold, design: .monospaced))
+                .foregroundStyle(state.delivery == .failed ? Color.orange : Color.white.opacity(0.65))
+                .lineLimit(1).minimumScaleFactor(0.6)
         }
-        .padding(9)
+        .padding(5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(.white)
+        // CarPlay may remove the container background; maintain contrast locally.
+        .background(Color(red: 14.0/255, green: 16.0/255, blue: 20.0/255))
     }
 
-    private func colorButton(_ preset: AmbientPreset, action: E92AmbientAction) -> some View {
-        let selected = settings.preset == preset
+    private func colorBar(_ preset: AmbientPreset, action: E92AmbientAction) -> some View {
+        let selected = state.desired.preset == preset
         return Button(intent: E92AmbientIntent(action: action)) {
-            RoundedRectangle(cornerRadius: 7)
-                .fill(tint(preset))
-                .overlay {
-                    if selected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .heavy))
-                            .foregroundStyle(preset == .white || preset == .green || preset == .amber ? Color.black : Color.white)
-                    }
-                }
-                .frame(height: 25)
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
+            HStack(spacing: 1.5) {
+                ForEach(0..<5, id: \.self) { _ in SlantedSegment().fill(tint(preset)) }
+            }
+            .padding(.horizontal, 4).padding(.vertical, 4)
+            .frame(maxWidth: .infinity).frame(height: 20)
+            .background(selected ? Color.white.opacity(0.17) : Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 3))
+            .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(selected ? Color.white.opacity(0.9) : Color.clear, lineWidth: 1) }
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Vorschaufarbe \(preset.label)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .buttonStyle(.plain).disabled(!enabled)
+        .accessibilityLabel(preset.label).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func brightnessButton(_ icon: String, action: E92AmbientAction, label: String) -> some View {
         Button(intent: E92AmbientIntent(action: action)) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .bold))
-                .frame(width: 32, height: 25)
-                .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+            Image(systemName: icon).font(.system(size: 12, weight: .bold))
+                .frame(width: 30, height: 20)
+                .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 3))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(!enabled).accessibilityLabel(label)
     }
-
     private func tint(_ preset: AmbientPreset) -> Color {
-        switch preset {
-        case .blue: return Color(red: 0.19, green: 0.46, blue: 0.96)
-        case .red: return Color(red: 0.90, green: 0.16, blue: 0.20)
-        case .purple: return Color(red: 0.57, green: 0.26, blue: 0.88)
-        case .green: return Color(red: 0.19, green: 0.78, blue: 0.48)
-        case .amber: return Color(red: 1.0, green: 0.58, blue: 0.15)
-        case .white: return Color(red: 0.96, green: 0.96, blue: 0.98)
-        }
+        let c = preset.rgb
+        return Color(red: Double(c.r)/255, green: Double(c.g)/255, blue: Double(c.b)/255)
+    }
+}
+
+private struct SlantedSegment: Shape {
+    func path(in rect: CGRect) -> Path {
+        let cut = min(rect.width * 0.42, rect.height * 0.32)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + cut, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - cut, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY)); path.closeSubpath()
+        return path
     }
 }
