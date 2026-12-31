@@ -29,27 +29,44 @@ struct AmbientProvider: TimelineProvider {
     }
 }
 
+// Gleicher Stil wie die Live-Kachel: schräge Balken oben und unten, Auto in der Mitte
 struct AmbientView: View {
     var body: some View {
-        VStack(spacing: 6) {
-            ForEach([0, 3], id: \.self) { start in
-                HStack(spacing: 6) {
-                    ForEach(AmbientColor.all[start ..< start + 3]) { item in
-                        Button(intent: AmbientIntent(color: item.id)) {
-                            Circle().fill(item.color)
-                                .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 2))
-                                .aspectRatio(1, contentMode: .fit)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+        VStack(spacing: 4) {
+            row(0)
+            if let car = UIImage(named: "car_small.jpg") {
+                Image(uiImage: car).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            row(3)
             Button(intent: AmbientIntent(color: AmbientColor.off)) {
-                Text("AUS").font(.system(size: 14, weight: .heavy)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 30)
-                    .overlay(Capsule().stroke(Color.white.opacity(0.5), lineWidth: 2))
+                Text("AUS").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 22)
+                    .background(Slant().fill(Color.white.opacity(0.25)))
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func row(_ start: Int) -> some View {
+        HStack(spacing: 2) {
+            ForEach(AmbientColor.all[start ..< start + 3]) { item in
+                Button(intent: AmbientIntent(color: item.id)) {
+                    Slant().fill(item.color).frame(maxWidth: .infinity).frame(height: 34)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+struct Slant: Shape {
+    func path(in r: CGRect) -> Path {
+        let lean = min(r.height * 0.3, 10)
+        var p = Path()
+        p.addLines([CGPoint(x: r.minX + lean, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                    CGPoint(x: r.maxX - lean, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)])
+        p.closeSubpath()
+        return p
     }
 }
