@@ -21,15 +21,26 @@ targets:
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
         UIBackgroundModes: [bluetooth-central]
-        NSBluetoothAlwaysUsageDescription: Verbindung zum OBD-Adapter
+        NSBluetoothAlwaysUsageDescription: Verbindung zum eigenen OBD-Adapter und zur E92 Ambientebeleuchtung
+    entitlements:
+      path: App/E92Live.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.de.e92.live.ambient
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.e92.live
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) E92_HOST_APP"
   E92Widget:
     type: app-extension
     platform: iOS
     sources: [Widget, Shared]
+    entitlements:
+      path: Widget/E92Widget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.de.e92.live.ambient
     info:
       path: Widget/Info.plist
       properties:
