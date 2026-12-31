@@ -17,7 +17,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: E92 Live
+        CFBundleDisplayName: e92Ambi
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
         UIBackgroundModes: [bluetooth-central]
