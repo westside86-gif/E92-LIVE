@@ -3,6 +3,8 @@ import CoreBluetooth
 import Foundation
 
 final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+    static let shared = OBDManager()   // App und Kurzbefehl benutzen dieselbe Messung
+    var connected: Bool { peripheral?.state == .connected }
     @Published var status = "Bereit"
     @Published var water: Int?
     @Published var oil: Int?
@@ -100,6 +102,13 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     private func scan(_ central: CBCentralManager) {
         guard running, central.state == .poweredOn else { return }
         status = "Suche Adapter..."
+        // Im Hintergrund findet iOS nichts durch Suchen: den gemerkten Adapter direkt verbinden
+        if let text = UserDefaults.standard.string(forKey: "adapter"), let id = UUID(uuidString: text),
+           let known = central.retrievePeripherals(withIdentifiers: [id]).first {
+            peripheral = known
+            known.delegate = self
+            central.connect(known)
+        }
         central.scanForPeripherals(withServices: nil)
     }
 
@@ -120,6 +129,8 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
     }
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+        central.stopScan()
+        UserDefaults.standard.set(p.identifier.uuidString, forKey: "adapter")
         writer = nil
         notifier = nil
         ready = false

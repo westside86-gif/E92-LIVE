@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct E92LiveApp: App {
-    @StateObject private var obd = OBDManager()
+    @StateObject private var obd = OBDManager.shared
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
