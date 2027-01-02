@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct E92LiveApp: App {
     @StateObject private var obd = OBDManager()
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
@@ -29,6 +30,10 @@ struct E92LiveApp: App {
             .padding(8)
             .background(Dashboard.background.ignoresSafeArea())
             .preferredColorScheme(.dark)
+            // ohne Knopfdruck starten, z. B. wenn ein Kurzbefehl die App öffnet
+            .onChange(of: phase, initial: true) {
+                if phase == .active { obd.resume() }
+            }
         }
     }
 }

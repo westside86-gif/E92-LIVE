@@ -60,6 +60,18 @@ final class OBDManager: NSObject, ObservableObject, CBCentralManagerDelegate, CB
         if let central { scan(central) } else { central = CBCentralManager(delegate: self, queue: nil) }
     }
 
+    // Beim Öffnen der App: sofort messen; eine abgelaufene Kachel neu anlegen
+    func resume() {
+        guard running else { return start() }
+        if let last = lastSample, Date().timeIntervalSince(last) > 1800 {
+            // neue Fahrt: Verbrauch neu berechnen
+            liters = 0
+            kilometers = 0
+            consumption = nil
+        }
+        if activity?.activityState != .active { startActivity() }
+    }
+
     func stop() {
         running = false
         watchdog?.cancel()
