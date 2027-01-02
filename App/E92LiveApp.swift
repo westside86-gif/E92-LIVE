@@ -80,14 +80,14 @@ struct Dashboard: View {
             dot(x: 239, y: 327)
             dot(x: 506, y: 340)
 
-            box(x: 12, y: 14, BarBox(title: "WASSER", text: obd.water.map { "\($0) °C" } ?? "--",
+            box(x: 12, y: 14, BarBox(symbol: "thermometer.and.liquid.waves", text: obd.water.map { "\($0) °C" } ?? "--",
                                      value: obd.water.map(Double.init), max: 140))
-            box(x: 392, y: 14, BarBox(title: "ÖL", text: obd.oil.map { "\($0) °C" } ?? "--",
+            box(x: 392, y: 14, BarBox(symbol: "oilcan.fill", text: obd.oil.map { "\($0) °C" } ?? "--",
                                       value: obd.oil.map(Double.init), max: 140))
-            box(x: 12, y: 534, BarBox(title: "Ø l/100 km",
+            box(x: 12, y: 534, BarBox(symbol: "gauge.medium",
                                       text: obd.consumption.map { String(format: "%.1f", $0) } ?? "--",
                                       value: obd.consumption, max: 20))
-            box(x: 392, y: 534, BarBox(title: "TANK", text: obd.fuel.map { "\($0) L" } ?? "--",
+            box(x: 392, y: 534, BarBox(symbol: "fuelpump.fill", text: obd.fuel.map { "\($0) L" } ?? "--",
                                        value: obd.fuel.map(Double.init), max: 63, reversed: true))
         }
         .frame(width: 780, height: 660, alignment: .topLeading)
@@ -129,7 +129,7 @@ struct Dashboard: View {
 
 // Balken in M-Farben; beim Tank andersherum (wenig Sprit = Rot)
 struct BarBox: View {
-    let title: String
+    let symbol: String
     let text: String
     let value: Double?
     let max: Double
@@ -138,7 +138,7 @@ struct BarBox: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack {
-                Text(title).font(.system(size: 24, weight: .bold))
+                Image(systemName: symbol).font(.system(size: 32, weight: .bold))
                 Spacer()
                 Text(text).font(.system(size: 38, weight: .bold))
             }

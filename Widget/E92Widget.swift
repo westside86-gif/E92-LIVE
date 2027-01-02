@@ -16,7 +16,7 @@ struct E92LiveActivity: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) { TileView(state: context.state) }
             } compactLeading: {
-                Text("H2O")
+                Image(systemName: "thermometer.and.liquid.waves")
             } compactTrailing: {
                 Text(context.state.water.map { "\($0)°" } ?? "--")
             } minimal: {
@@ -34,17 +34,17 @@ struct TileView: View {
     var body: some View {
         VStack(spacing: 3) {
             HStack(spacing: 12) {
-                cell("H2O", text: state.water.map { "\($0)°" }, value: state.water.map(Double.init), max: 140)
-                cell("ÖL", text: state.oil.map { "\($0)°" }, value: state.oil.map(Double.init), max: 140)
+                cell("thermometer.and.liquid.waves", text: state.water.map { "\($0)°" }, value: state.water.map(Double.init), max: 140)
+                cell("oilcan.fill", text: state.oil.map { "\($0)°" }, value: state.oil.map(Double.init), max: 140)
             }
             if let car = UIImage(named: "car_small.jpg") {
                 Image(uiImage: car).resizable().scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 12) {
-                cell("TANK", text: state.fuel.map { "\($0)L" }, value: state.fuel.map(Double.init),
+                cell("fuelpump.fill", text: state.fuel.map { "\($0)L" }, value: state.fuel.map(Double.init),
                      max: 63, reversed: true)
-                cell("Ø", text: state.consumption.map { String(format: "%.1f", $0) },
+                cell("gauge.medium", text: state.consumption.map { String(format: "%.1f", $0) },
                      value: state.consumption, max: 20)
             }
         }
@@ -55,13 +55,11 @@ struct TileView: View {
         .background(Color(red: 14 / 255, green: 16 / 255, blue: 20 / 255))
     }
 
-    private func cell(_ title: String, text: String?, value: Double?, max: Double,
+    private func cell(_ symbol: String, text: String?, value: Double?, max: Double,
                       reversed: Bool = false) -> some View {
         HStack(spacing: 4) {
-            Text(title).font(.system(size: 10, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: 34, alignment: .leading)
+            Image(systemName: symbol).font(.system(size: 13, weight: .bold))
+                .frame(width: 22)
             HStack(spacing: 1) {
                 ForEach(0..<12, id: \.self) { i in
                     Rectangle()
