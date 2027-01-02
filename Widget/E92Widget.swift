@@ -27,18 +27,21 @@ struct E92LiveActivity: Widget {
     }
 }
 
-// Vier große Werte in zwei Zeilen, ohne Auto, damit man sie beim Fahren gut lesen kann
+// Oben und unten je eine Zeile Werte, dazwischen das Auto - nichts überlappt
 struct TileView: View {
     let state: E92Attributes.ContentState
 
     var body: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 14) {
-                cell("thermometer.and.liquid.waves", text: state.water.map { "\($0)°" },
-                     value: state.water.map(Double.init), max: 140)
+        VStack(spacing: 3) {
+            HStack(spacing: 12) {
+                cell("thermometer.and.liquid.waves", text: state.water.map { "\($0)°" }, value: state.water.map(Double.init), max: 140)
                 cell("oilcan.fill", text: state.oil.map { "\($0)°" }, value: state.oil.map(Double.init), max: 140)
             }
-            HStack(spacing: 14) {
+            if let car = UIImage(named: "car_small.jpg") {
+                Image(uiImage: car).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            HStack(spacing: 12) {
                 cell("fuelpump.fill", text: state.fuel.map { "\($0)L" }, value: state.fuel.map(Double.init),
                      max: 63, reversed: true)
                 cell("gauge.medium", text: state.consumption.map { String(format: "%.1f", $0) },
@@ -54,14 +57,9 @@ struct TileView: View {
 
     private func cell(_ symbol: String, text: String?, value: Double?, max: Double,
                       reversed: Bool = false) -> some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 19, weight: .bold))
-                Spacer(minLength: 0)
-                Text(text ?? "--").font(.system(size: 27, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .bold))
+                .frame(width: 22)
             HStack(spacing: 1) {
                 ForEach(0..<12, id: \.self) { i in
                     Rectangle()
@@ -69,7 +67,11 @@ struct TileView: View {
                         .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.3, d: 1, tx: 2, ty: 0))
                 }
             }
-            .frame(height: 7)
+            .frame(height: 8)
+            Text(text ?? "--").font(.system(size: 13, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 30, alignment: .trailing)
         }
     }
 
